@@ -2,7 +2,11 @@
 
 Make your own message board, like the clicking ones in old train stations. Compose your message and watch the dots flip and the letters click into place.
 
-![A flip-dot board that spells Flip Dots, then Hello](demo.gif)
+![The whole page, with the board at the top flipping from Hello World to Wilbur The Pig, and the message, animation effects, click timing and sharing controls below it](page.gif)
+
+> "Trust me, Wilbur. People are very gullible. They'll believe anything they see in print." — EB White
+
+This project was inspired by Charlotte 🕷 who wove beautiful messages overnight for everyone to read. 🕸
 
 ## What it does
 
@@ -24,7 +28,7 @@ Download the files, keep them together in one folder, and open `index.html` in a
 | `index.html` | An html page that allows you to test and preview your animated message as you compose and design. |
 | `clicks.js` | The click sounds |
 | `mp4-muxer.js` | A library that puts the picture and sound together into a video |
-| `demo.gif` | The moving picture above, made with the page itself |
+| `page.gif` | The moving picture of the whole page above |
 | `LICENSE` | The terms for using the code |
 
 ## Credits

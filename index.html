@@ -476,9 +476,47 @@ async function videoSettings(){
   }
   return null;
 }
+// Safari wraps the setup details of its sound in extra layers, which players can't read, so the video plays silently.
+// This takes out the part that belongs in the file (the piece with tag 5). Returns null if it isn't there.
+const bytes=b=>b?ArrayBuffer.isView(b)?new Uint8Array(b.buffer,b.byteOffset,b.byteLength):new Uint8Array(b):new Uint8Array();
+function soundSetup(d){
+  if(d[0]!==3)return d.length?d:null;
+  for(let i=0;i<d.length;){
+    const tag=d[i++];let n=0,b;do{b=d[i++];n=n<<7|b&127}while(b&128);
+    if(tag===5)return n&&i+n<=d.length?d.slice(i,i+n):null;
+    i+=tag===3?3:tag===4?13:n;                  // step into the outer layers, and over anything else
+  }
+  return null;
+}
+// Safari's sound also starts with 2112 samples (44 ms) of run-up. This notes in the file that players should skip them,
+// so that each click lands on its flip. It adds an edit list to the sound track and moves the addresses after it along.
+const RUNUP=2112;
+function skipRunup(buffer){
+  const old=new Uint8Array(buffer),v=new DataView(buffer),name=o=>String.fromCharCode(...old.subarray(o+4,o+8)),SIZE=36;
+  const inside=(o,start=8)=>{const all=[];for(let i=o+start,end=o+v.getUint32(o);i+8<=end;i+=v.getUint32(i))all.push(i);return all},find=(o,n)=>inside(o).find(i=>name(i)===n);
+  let moov=0;while(name(moov)!=='moov')moov+=v.getUint32(moov);
+  const tracks=inside(moov).filter(o=>name(o)==='trak'),sound=tracks.find(t=>old[find(find(t,'mdia'),'hdlr')+16]===115);      // 115: the s of soun
+  const mdhd=find(find(sound,'mdia'),'mdhd'),length=(v.getUint32(mdhd+24)-RUNUP*v.getUint32(mdhd+20)/SR)/v.getUint32(mdhd+20),tkhd=find(sound,'tkhd'),at=tkhd+v.getUint32(tkhd);
+  for(const t of tracks){
+    const o=find(find(find(find(t,'mdia'),'minf'),'stbl'),'stco');
+    for(let i=0;i<v.getUint32(o+12);i++)v.setUint32(o+16+i*4,v.getUint32(o+16+i*4)+SIZE);
+  }
+  for(const o of [moov,sound])v.setUint32(o,v.getUint32(o)+SIZE);
+  const edit=new Uint8Array(SIZE),e=new DataView(edit.buffer),word=(o,w)=>[...w].forEach((c,i)=>edit[o+i]=c.charCodeAt(0));
+  e.setUint32(0,SIZE);word(4,'edts');e.setUint32(8,SIZE-8);word(12,'elst');e.setUint32(20,1);
+  e.setUint32(24,Math.round(length*1000));e.setUint32(28,Math.round(RUNUP*v.getUint32(mdhd+20)/SR));e.setUint32(32,0x10000);
+  return new Blob([old.subarray(0,at),edit,old.subarray(at)],{type:'video/mp4'});
+}
+// Plays a finished video's sound to itself, to be sure that the clicks are really in there
+async function hasSound(blob){
+  try{const b=await new OfflineAudioContext(2,1,SR).decodeAudioData(await blob.arrayBuffer());return b.getChannelData(0).some(x=>Math.abs(x)>.01)}catch{return false}
+}
 async function quickVideo(f,{audio,video,fps},tick){
   const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',video:{codec:'avc',width:W,height:H,frameRate:fps},audio:{codec:'aac',sampleRate:SR,numberOfChannels:2}});
-  let bad;const error=e=>bad=e,ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error}),ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error});
+  let bad,runup=false;const error=e=>bad=e,ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error}),ae=new AudioEncoder({output:(c,m)=>{
+    if(m?.decoderConfig){const d=bytes(m.decoderConfig.description),description=soundSetup(d);if(!description){bad=Error('unknown sound setup');return}
+      runup=d[0]===3;m={...m,decoderConfig:{codec:'mp4a.40.2',sampleRate:SR,numberOfChannels:2,description}}}
+    if(!bad)muxer.addAudioChunk(c,m)},error});
   try{
     ve.configure(video);ae.configure(audio);
     const c=document.createElement('canvas'),b=new Board(c,16),mover=new Player(f.flips,f.dots),frames=Math.ceil(f.total*fps);b.all(f.dots);
@@ -493,7 +531,9 @@ async function quickVideo(f,{audio,video,fps},tick){
     for(let i=0;i<L.length;i+=step){const n=Math.min(step,L.length-i),data=new Float32Array(n*2);data.set(L.subarray(i,i+n));data.set(Rt.subarray(i,i+n),n);
       const a=new AudioData({format:'f32-planar',sampleRate:SR,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i*1e6/SR),data});ae.encode(a);a.close()}
     await ve.flush();await ae.flush();if(bad)throw bad;
-    muxer.finalize();return new Blob([muxer.target.buffer],{type:'video/mp4'});
+    muxer.finalize();const done=runup?skipRunup(muxer.target.buffer):new Blob([muxer.target.buffer],{type:'video/mp4'});
+    if(!await hasSound(done))throw Error('the video came out silent');
+    return done;
   }finally{for(const e of [ve,ae])if(e.state!=='closed')e.close()}
 }
 async function recordVideo(f,tick){
@@ -527,16 +567,16 @@ async function make(kind){
   $('make-gif').disabled=$('make-video').disabled=true;$('done').hidden=true;$('working').hidden=false;$('bar').value=0;
   const tick=v=>$('bar').value=Math.max(0,Math.min(1,v)),stage=t=>$('stage').textContent=t;
   try{
-    let blob;
+    let blob,silent=false;
     if(kind==='gif'){stage('Drawing the GIF');await pause();blob=await makeGif(f,tick)}
     else{
       await awake;const how=await videoSettings(),fresh=()=>({...f,dots:f.dots.slice()});
       if(how){stage('Drawing the video');blob=await quickVideo(fresh(),how,tick).catch(e=>{console.warn('Quick video failed, recording instead',e);return null})}
-      if(!blob){stage(`Recording the video. This takes ${Math.ceil(f.total)} seconds, so keep this page open.`);blob=await recordVideo(fresh(),tick)}
+      if(!blob){stage(`Recording the video. This takes ${Math.ceil(f.total)} seconds, so keep this page open.`);blob=await recordVideo(fresh(),tick);silent=!await hasSound(blob)}
     }
     const ext=blob.type==='image/gif'?'gif':blob.type.split('/')[1];
     file={blob,filename:`${name}.${ext}`};
-    $('made').textContent=`Ready: ${file.filename}, ${(blob.size/1e6).toFixed(1)} MB, ${Math.round(f.total)} seconds.`;$('done').hidden=false;
+    $('made').textContent=`Ready: ${file.filename}, ${(blob.size/1e6).toFixed(1)} MB, ${Math.round(f.total)} seconds.${silent?' The sound may be missing, so play it before you share it.':''}`;$('done').hidden=false;
   }catch(e){console.error(e);$('made').textContent=kind==='gif'?"The GIF couldn't be made in this browser.":"This browser can't make videos. The GIF should still work.";file=null;$('done').hidden=false}
   preview();ways();$('working').hidden=true;$('make-gif').disabled=$('make-video').disabled=false;
 }

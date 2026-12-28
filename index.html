@@ -149,40 +149,23 @@ function double(g,sharp=()=>false){
   return out;
 }
 const points=ch=>FONT[ch].split(' ').map(r=>[...r].map(Number));
-// Softens a big drawing, so that stair steps turn into even curves and slants
-function soften(b,size){
-  const reach=size*3,k=Array.from({length:reach*2+1},(_,i)=>Math.exp(-((i-reach)**2)/2/size/size)),all=k.reduce((a,v)=>a+v);
-  const pass=m=>m.map(r=>r.map((_,x)=>k.reduce((n,v,i)=>n+v*(r[x+i-reach]||0),0)/all)),turn=m=>m[0].map((_,x)=>m.map(r=>r[x]));
-  return turn(pass(turn(pass(b)))).map(r=>r.map(v=>+(v>=.5)));
-}
-// The large letter drawn 8 times as big, with clean curves, for the tall and wide sizes
-function master(ch,clean){
-  const p=points(ch),on=(x,y)=>p[y]?.[x]||0,g=double(p,(x,y)=>square(ch,x,y)),h=g.length,w=g[0].length,at=(x,y)=>g[y]?.[x]||0;
+// The large letter drawn 8 times as big, by doubling it again and again, so the tall and wide sizes keep its curves
+function master(ch){
+  const g=double(points(ch),(x,y)=>square(ch,x,y)),h=g.length,w=g[0].length,at=(x,y)=>g[y]?.[x]||0;
   let b=g;for(let k=0;k<3;k++)b=double(b);
-  if(clean)b=soften(b,'MW'.includes(ch)?2:6);
-  const fill=(x,y,n,m)=>{for(let j=y;j<y+m;j++)b[j].fill(1,x,x+n)},solid=(x,y)=>fill(x*8,y*8,8,8);
-  // slanted strokes: a straight band of even thickness through the points that touch only at their corners
-  const slants=(x,y)=>[[-1,-1],[1,-1],[-1,1],[1,1]].filter(([u,v])=>on(x,y)&&on(x+u,y+v)&&!on(x+u,y)&&!on(x,y+v));
-  if(clean&&!'MW'.includes(ch))p.forEach((r,y)=>r.forEach((_,x)=>{for(const [u,v] of slants(x,y)){
-    if(v<0||slants(x,y).length<2&&slants(x+u,y+v).length<2)continue;
-    for(let j=0;j<32;j++)for(let i=0;i<32;i++){const X=u>0?i:31-i;if(Math.abs(X-j)<=8*Math.SQRT2&&X+j>=16&&X+j<=48)b[y*16+j][(u>0?x*16:x*16-16)+i]=1}
-  }}));
-  // where the large letter ends flat, two dots wide, make it flat again
+  // doubling rounds off the ends of strokes too. Where the large letter ends flat, two dots wide, make it flat again
+  const solid=(x,y)=>{for(let j=y*8;j<y*8+8;j++)b[j].fill(1,x*8,x*8+8)};
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(const [u,v] of [[1,0],[0,1]]){       // the pair runs along (u,v)
     if(!at(x,y)||!at(x+u,y+v)||at(x-u,y-v)||at(x+2*u,y+2*v))continue;
     if([-1,1].some(k=>[-1,0,1,2].every(i=>!at(x+i*u+k*v,y+i*v+k*u)))){solid(x,y);solid(x+u,y+v)}
   }
-  if('BDEFLPR5'.includes(ch))for(const y of [0,96])if(at(0,y/8))fill(0,y,16,16);      // and keep the sharp corners sharp
-  if('7Z'.includes(ch))fill(64,0,16,16);
-  if(ch==='Z')fill(0,96,16,16);
+  if('BDEFLPR5'.includes(ch))for(const y of [0,12])if(at(0,y))for(let j=y*8;j<y*8+16;j++)b[j].fill(1,0,8);
   return b;
 }
 // Shares out a length: strokes get the pen's thickness, and the space between them takes the rest
 function share(total,stroke,pen){
   const n=stroke.length,free=stroke.map((_,i)=>i).filter(i=>!stroke[i]),rest=total-pen*(n-free.length),each=Math.floor(rest/free.length),out=stroke.map(v=>v?pen:each);
-  // spare dots go in from the middle outwards, in matching pairs
-  const left=rest%free.length,order=free.sort((a,b)=>Math.abs(a-(n-1)/2)-Math.abs(b-(n-1)/2));
-  (left%2===0&&free.length%2?order.slice(1):order).slice(0,left).forEach(i=>out[i]++);
+  free.sort((a,b)=>Math.abs(a-(n-1)/2)-Math.abs(b-(n-1)/2)).slice(0,rest%free.length).forEach(i=>out[i]++);
   return out;
 }
 const drawn={};
@@ -190,34 +173,14 @@ function shape(ch,face){                       // one letter as rows of dots
   if(face===FACES.small)return points(ch);
   if(face===FACES.large)return double(points(ch),(x,y)=>square(ch,x,y));
   const key=ch+face.wide+'x'+face.high;if(drawn[key])return drawn[key];
-  const g=points(ch),b=master(ch,face.pen>1),w=g[0].length,{wide,pen,high}=face;
+  const g=points(ch),b=master(ch),w=g[0].length,{wide,pen,high}=face;
   let bars=g.map(r=>r.join('').includes('111'));if(w<3||bars.filter(Boolean).length>3)bars=bars.map(()=>false);
   const cols=w===5?share(wide,[1,0,1,0,1],pen):Array(w).fill(pen),rows=share(high,bars,pen);
   // where each eighth of a dot looks in the big letter
   const look=sizes=>sizes.flatMap((n,i)=>Array.from({length:n*8},(_,k)=>i*16+Math.floor((k+.5)*2/n))),X=look(cols),Y=look(rows);
   const out=Array.from({length:Y.length/8},(_,y)=>Array.from({length:X.length/8},(_,x)=>{let n=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++)n+=b[Y[y*8+j]][X[x*8+i]];return +(n>=32)}));
-  return drawn[key]=mirror(tidy(out,pen),g);
-}
-// If a letter is the same on both sides, or top and bottom, keep it exactly so at every size
-function mirror(b,g){
-  const same=(p,q)=>JSON.stringify(p)===JSON.stringify(q),flip=m=>m.map(r=>[...r].reverse());
-  if(same(g,flip(g)))b=b.map(r=>r.map((v,x)=>r[Math.min(x,r.length-1-x)]));
-  if(same(g,[...g].reverse()))b=b.map((r,y)=>b[Math.min(y,b.length-1-y)]);
-  return b;
-}
-// Takes away single dots that stick out of an edge, and fills single dots missing from one
-function tidy(g,pen){
-  g=g.map((r,y)=>r.map((v,x)=>v||+!!(g[y-1]?.[x]&&g[y+1]?.[x])));       // close the pinholes where strokes cross
-  const h=g.length,w=g[0].length;
-  for(let again=true,n=0;again&&n<4;n++){
-    again=false;
-    const old=g.map(r=>[...r]),at=(x,y)=>old[y]?.[x]||0;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){   // (u,v) points into the stroke
-      const e=at(x,y),same=[-1,1].every(k=>at(x+k*v,y+k*u)!==e&&at(x+u+k*v,y+v+k*u)===1);
-      if(pen>1&&(e?!at(x-u,y-v)&&at(x+u,y+v)&&same:at(x+u,y+v)&&same&&!at(x-u,y-v))){g[y][x]=1-e;again=true}
-    }
-  }
-  return g;
+  const at=(x,y)=>out[y]?.[x]||0;              // close the pinholes where strokes cross
+  return drawn[key]=out.map((r,y)=>r.map((v,x)=>v||+(at(x,y-1)&&at(x,y+1))));
 }
 // The dots of one line of text, one list per character, centred from side to side
 function lineDots(text,face,top){

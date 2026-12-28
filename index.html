@@ -301,8 +301,11 @@ function source([L,Rt],out){const b=ac.createBuffer(2,L.length,SR);b.getChannelD
 
 // ---------- what the person chose ----------
 const blank=()=>({size:'large',text:['',''],fx:['single','single']});
-// The message a new visitor finds. Anyone who has typed their own gets that back instead.
+// What a new visitor finds: HELLO WORLD on the board, and Wilbur in the boxes, ready to flip. Anyone who has typed
+// their own message gets that back instead.
+const OPENING=['HELLO','WORLD'];
 const state={sound:true,loose:1,screens:[{...blank(),text:['WILBUR','THE'],fx:['single','swift']},{...blank(),text:['PIG',''],fx:['confetti','single']}]};
+const typedNow=()=>JSON.stringify(state.screens,(k,v)=>k==='left'?undefined:v),STARTER=typedNow(),untouched=()=>typedNow()===STARTER;
 try{const s=JSON.parse(localStorage.getItem('flip-dot-board'));if(s){
   state.sound=s.sound!==false;if(LOOSE[s.loose]!==undefined)state.loose=+s.loose;
   // earlier versions kept one screen with one effect, or up to four lines on a screen
@@ -313,7 +316,7 @@ try{const s=JSON.parse(localStorage.getItem('flip-dot-board'));if(s){
     for(let i=0;i<use.length;i+=LINES){const b=blank();b.size=size;use.slice(i,i+LINES).forEach((l,j)=>{b.text[j]=l.t;b.fx[j]=l.f});all.push(b)}
   }
   if(all.length)state.screens=all.slice(0,3)}}catch{}
-const keep=()=>{try{localStorage.setItem('flip-dot-board',JSON.stringify(state,(k,v)=>k==='left'?undefined:v))}catch{}};
+const keep=()=>{try{localStorage.setItem('flip-dot-board',JSON.stringify(state,(k,v)=>k==='left'||k==='screens'&&untouched()?undefined:v))}catch{}};
 const note=(k,t)=>$('note-'+k).textContent=t;                      // k: which screen, i: which line, both from 0
 const shows=()=>state.screens.map(layout).filter(s=>s.length),words=()=>state.screens.flatMap(s=>s.text.map(t=>t.trim()).filter(Boolean));
 
@@ -396,7 +399,7 @@ function resize(k,size){
 
 // ---------- playing it live ----------
 const canvas=$('board');let view,dots=new Uint8Array(C*R),run=0,playing=null;
-const say=()=>canvas.setAttribute('aria-label','Message board showing: '+(words().join(', ')||'nothing'));
+const say=(shown=words())=>canvas.setAttribute('aria-label','Message board showing: '+(shown.join(', ')||'nothing'));
 function fit(){const P=Math.max(3,Math.round(canvas.clientWidth*(window.devicePixelRatio||1)/C));if(view?.P!==P){view=new Board(canvas,P);view.all(dots)}}
 async function play(){
   const me=++run;try{playing?.stop()}catch{}playing=null;
@@ -597,8 +600,9 @@ const looseLabel=()=>{const ms=LOOSE[state.loose],t=ms?`Each click lands up to $
 $('loose').oninput=e=>{state.loose=+e.target.value;looseLabel();keep()};
 $('play').onclick=play;
 $('make-gif').onclick=()=>make('gif');$('make-video').onclick=()=>make('video');$('save').onclick=save;
-soundLabel();looseLabel();draw();say();
-dotsOf(layout(state.screens[0])).forEach(d=>dots[d]=N);        // the board opens on the finished first screen
+soundLabel();looseLabel();draw();
+const fresh=untouched();say(fresh?OPENING:undefined);          // the board opens on the opening, or on the person's own first screen
+dotsOf(layout(fresh?{...blank(),text:OPENING}:state.screens[0])).forEach(d=>dots[d]=N);
 fit();const watch=new ResizeObserver(fit);watch.observe(canvas);
 }
 </script>

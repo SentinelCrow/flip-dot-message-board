@@ -2,7 +2,7 @@
 
 Make your own message board, like the clicking ones in old train stations. Compose your message and watch the dots flip and the letters click into place.
 
-**[Make your own message board](https://sentinelcrow.github.io/flip-dot-message-board/)** on the live page, which has sound. Tap **Flip The Board** to hear the clicks.
+**[Try it out — compose your own message…](https://sentinelcrow.github.io/flip-dot-message-board/)** The live page has sound. Tap **Flip The Board** to hear the clicks.
 
 ![The whole page, with the board at the top flipping from Hello World to Wilbur The Pig, and the message, animation effects, click timing and sharing controls below it](page.gif)
 

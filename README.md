@@ -1,0 +1,38 @@
+# Flip-Dot Message Board
+
+Make your own message board, like the clicking ones in old train stations. Type a message, choose how it appears, and watch the dots flip into place with a click for every dot.
+
+![A flip-dot board that spells Flip Dots, then Hello](demo.gif)
+
+## What it does
+
+- **Type your message.** Two lines per screen, 3 screens max. Large Letters fit 6 characters per line and Small Letters fit 12. A line on its own expands to double height.
+- **Choose an effect for each line.** Single Letter brings in one letter at a time, Swift is three times faster, and Confetti lets the dots land at random until the words appear.
+- **Set the click timing.** Clicks can land exactly on each flip or up to 250 milliseconds either side.
+- **Share it.** Save a silent looping GIF or a video with sound.
+
+This first version takes letters, numbers and spaces.
+
+## How to use it
+
+Download the files, keep them together in one folder, and open `index.html` in a web browser. There is nothing to install.
+
+## What each file is
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The whole page: the board, the letters, the effects and the exports |
+| `clicks.js` | The click sounds |
+| `mp4-muxer.js` | A library that puts the picture and sound together into a video |
+| `demo.gif` | The moving picture above, made with the page itself |
+| `LICENSE` | The terms for using the code |
+
+## Credits
+
+- Shout out to [@ngruber](https://freesound.org/people/ngruber/) on Freesound for [Split Flap Display](https://freesound.org/people/ngruber/sounds/261244/) – the perfect click! The recording is in the public domain (CC0).
+- [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) by Vanilagy, under the MIT License. Its notice is at the top of `mp4-muxer.js`.
+- Made with help from Claude.
+
+## License
+
+[MIT](LICENSE) © 2026 SentinelCrow

@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- MIT License, see the LICENSE file. mp4-muxer.js has its own MIT notice, and the recording in clicks.js is public domain (CC0). -->
+<meta charset="utf-8">
+<title>Flip-Dot Message Board</title>
+<meta name="claude:search" content="A make-your-own flip-dot message board, like the clicking boards in old train stations. Type a message, see how many characters fit on each line, use up to three screens of two lines, pick single letter, swift or confetti for each line, and watch yellow dots flip into place with a click for every dot. A slider sets how tightly the clicks follow the dots. Exports a silent GIF or a video with sound. Also called a split-flap or departure board maker.">
+<meta name="description" content="Make your own flip-dot message board, with a click for every dot. Share it as a looping GIF or a video with sound.">
+<meta property="og:title" content="Flip-Dot Message Board">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e2eb3c,#29372f);--ink:light-dark(#141916,#eef2c4);--fill:light-dark(#141916,#e2eb3c);--on:light-dark(#e2eb3c,#141916);--line:light-dark(#14191666,#eef2c466)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.45 Overpass,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+header,main,footer{max-width:1180px;margin:auto;padding-inline:max(16px,3vw)}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding-block:14px}
+h1{font-size:clamp(30px,4.6vw,46px);line-height:1.05;font-weight:800;margin:0;letter-spacing:-.02em}
+h2{font-size:28px;line-height:1.2;font-weight:800;margin:0 0 4px}
+p{margin:0 0 12px;max-width:60ch}
+.board{background:#141916;padding:6px 0}
+canvas{display:block;margin:auto;width:min(100%,94vh)}
+main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px clamp(24px,5vw,64px);padding-block:26px}
+fieldset{border:0;margin:0 0 12px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:6px 0 22px}dt{font-weight:800}dd{margin:0}
+.pick{position:relative;display:block;border:2px solid var(--line);border-radius:6px;padding:8px 14px;cursor:pointer;line-height:1.3}
+.pick b{display:block;font-weight:800}
+.pick input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.pick:has(:checked){background:var(--fill);color:var(--on);border-color:var(--fill)}
+.pick:has(:focus-visible),button:focus-visible,.slots:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 4.6em 9.6em;gap:12px;align-items:center;margin-bottom:8px}
+.slots{container-type:inline-size;overflow:hidden;overflow:clip;background:#141916;border-radius:4px;height:48px;--slot:calc(100cqw/var(--n))}
+.slots input{display:block;border:0;border-radius:0;outline:0;margin:0;height:48px;width:calc(100% + var(--slot)*2);-webkit-appearance:none;appearance:none;
+ font:700 24px/48px "Overpass Mono",Menlo,Consolas,monospace;color:#e2eb3c;caret-color:#fff;text-transform:uppercase;letter-spacing:calc(var(--slot) - 1ch);padding:0 0 0 calc((var(--slot) - 1ch)/2);
+ background:repeating-linear-gradient(90deg,transparent 0 calc(var(--slot) - 2px),#46554c calc(var(--slot) - 2px) var(--slot)) #141916}
+.count{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.full .count{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+select{font:600 17px/1.2 Overpass,"Helvetica Neue",Arial,sans-serif;height:48px;width:100%;border-radius:6px;border:2px solid var(--fill);background:var(--bg);color:var(--ink);padding:0 8px}
+select:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+button{font:800 17px/1.2 Overpass,"Helvetica Neue",Arial,sans-serif;min-height:48px;border-radius:6px;padding:8px 18px;border:2px solid var(--fill);background:none;color:var(--ink);cursor:pointer}
+.go{background:var(--fill);color:var(--on)}
+button:disabled{opacity:.5;cursor:default}
+.timing{margin-bottom:18px}.timing label{font-size:28px;line-height:1.2;font-weight:800}.timing p{margin:2px 0 8px}
+.spread{position:relative;height:30px;border-radius:4px;background:#141916}
+.spread i{position:absolute;inset-block:9px;left:calc(50% - var(--w)/2);width:var(--w);border-radius:6px;background:#6f7a3a}
+.spread b{position:absolute;left:calc(50% - 9px);top:6px;width:18px;height:18px;border-radius:50%;background:#e2eb3c}
+.timing input{display:block;width:100%;height:44px;margin:0;accent-color:var(--fill);cursor:pointer}
+.ends{display:flex;justify-content:space-between;font-size:15px;margin-top:-6px}
+#play{width:100%;font-size:21px;min-height:58px}
+.note{margin:4px 0 8px;font-weight:600}.note:empty{display:none}
+.screen{border-top:2px solid var(--line);padding:16px 0 18px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.top h3{font-size:21px;line-height:1.2;font-weight:800;margin:0 auto 0 0}
+.top button{min-height:44px;font-size:16px;padding:6px 14px}
+.side{position:sticky;top:20px;align-self:start}
+.keep{grid-column:1/-1;border-top:2px solid var(--line);padding-top:22px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+progress{display:block;width:100%;height:12px;accent-color:var(--fill)}
+#preview>*{display:block;width:min(100%,592px);height:auto;margin-bottom:12px;border-radius:4px}
+[hidden]{display:none!important}
+footer{padding-block:0 28px;font-size:16px}footer p{margin:0 0 4px}a{color:inherit}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}.side{position:static}}
+@media(max-width:640px){h2,.timing label{font-size:25px}.row{grid-template-columns:minmax(0,1fr) 9.6em;gap:6px 12px;margin-bottom:16px}.slots{grid-column:1/-1}.slots input{font-size:20px}.keep .btns button{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<header><h1>Flip-Dot Message Board</h1><button id="sound" type="button" aria-pressed="true">Sound Is On</button></header>
+<div class="board"><canvas id="board" role="img"></canvas></div>
+<main>
+<section>
+ <h2>Type Your Message</h2>
+ <p>Two lines per screen, 3 screens max. One line expands to double height. Each line’s flip effect may be controlled separately.</p>
+ <div id="screens"></div>
+ <button id="add" type="button">+ Add A Screen</button>
+</section>
+<section class="side">
+ <h2>Animation Effects</h2>
+ <dl><dt>Single Letter</dt><dd>One letter at a time</dd><dt>Swift</dt><dd>Three times faster</dd><dt>Confetti</dt><dd>Dots land at random until the words appear</dd></dl>
+ <div class="timing">
+  <label for="loose">Click Timing</label>
+  <p id="loose-text"></p>
+  <div class="spread" aria-hidden="true"><i></i><b></b></div>
+  <input type="range" id="loose" min="0" max="12" step="1" aria-describedby="loose-text">
+  <div class="ends"><span>In Step</span><span>Loose</span></div>
+ </div>
+ <button id="play" class="go" type="button">Flip The Board</button>
+</section>
+<section class="keep">
+ <h2>Share Your Message</h2>
+ <p>Choose a silent looping GIF or video with sound.</p>
+ <div class="btns"><button id="make-gif" type="button">Make A GIF</button><button id="make-video" type="button">Make A Video</button></div>
+ <div id="working" hidden><p id="stage" role="status"></p><progress id="bar" max="1" value="0"></progress></div>
+ <div id="done" role="status" hidden><p id="made"></p><div id="preview"></div><p id="hold" hidden>This page can't save files for visitors. Press and hold the preview, or right-click it, to save it yourself.</p><button id="save" class="go" type="button">Save The File</button></div>
+</section>
+</main>
+<footer>
+<p>Shout out to <a href="https://freesound.org/people/ngruber/">@ngruber</a> on Freesound for <a href="https://freesound.org/people/ngruber/sounds/261244/">Split Flap Display</a> – the perfect click!</p>
+<p>Code © 2026 SentinelCrow, shared under the <a href="https://opensource.org/license/mit">MIT License</a>.</p>
+</footer>
+<script src="clicks.js"></script>
+<script src="mp4-muxer.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+
+// ---------- the board: 74 by 35 dots ----------
+const C=74,R=35,EDGE=.75;                      // EDGE: dark border above and below, in dots
+const ON=[226,235,60],OFF=[47,56,51],BG=[20,25,22];
+const TURN=.05,N=12;                           // a dot turns in 50 ms, drawn in 12 steps; its click lands mid-turn
+const SIZES={large:{chars:6},small:{chars:12}},LINES=2;
+// The sizes letters come in, in dots: how wide and high a letter is, how thick its stroke is, and the gap between letters
+const FACES={small:{wide:5,pen:1,high:7,gap:1},large:{wide:10,pen:2,high:14,gap:2}};
+// A line on its own is double height. In large letters it is also double width, or as wide as the board has room for.
+const ALONE={small:[{wide:5,pen:1,high:14,gap:1}],large:[[20,4,3],[18,4,3],[15,3,3],[13,3,2],[12,2,2],[10,2,2]].map(([wide,pen,gap])=>({wide,pen,gap,high:28}))};
+const width=(ch,{wide,pen})=>{const w=FONT[ch].indexOf(' ');return w===5?wide:w*pen};
+const alone=(text,size)=>ALONE[size].find(f=>[...text].reduce((n,c)=>n+width(c,f)+f.gap,-f.gap)<C)||ALONE[size].at(-1);
+const EFFECTS={single:'Single Letter',swift:'Swift',confetti:'Confetti'};
+
+// Each letter is 7 rows of dots. 1 is bright.
+const FONT={
+A:'01110 10001 10001 11111 10001 10001 10001',B:'11110 10001 10001 11110 10001 10001 11110',C:'01110 10001 10000 10000 10000 10001 01110',
+D:'11110 10001 10001 10001 10001 10001 11110',E:'11111 10000 10000 11110 10000 10000 11111',F:'11111 10000 10000 11110 10000 10000 10000',
+G:'01110 10001 10000 10111 10001 10001 01110',H:'10001 10001 10001 11111 10001 10001 10001',I:'111 010 010 010 010 010 111',
+J:'00111 00010 00010 00010 00010 10010 01100',K:'10001 10010 10100 11000 10100 10010 10001',L:'10000 10000 10000 10000 10000 10000 11111',
+M:'10001 11011 10101 10101 10001 10001 10001',N:'10001 11001 10101 10101 10011 10001 10001',O:'01110 10001 10001 10001 10001 10001 01110',
+P:'11110 10001 10001 11110 10000 10000 10000',Q:'01110 10001 10001 10001 10101 10010 01101',R:'11110 10001 10001 11110 10100 10010 10001',
+S:'01111 10000 10000 01110 00001 00001 11110',T:'11111 00100 00100 00100 00100 00100 00100',U:'10001 10001 10001 10001 10001 10001 01110',
+V:'10001 10001 10001 10001 10001 01010 00100',W:'10001 10001 10001 10101 10101 11011 10001',X:'10001 10001 01010 00100 01010 10001 10001',
+Y:'10001 10001 01010 00100 00100 00100 00100',Z:'11111 00001 00010 00100 01000 10000 11111',
+0:'01110 10001 10011 10101 11001 10001 01110',1:'010 110 010 010 010 010 111',2:'01110 10001 00001 00010 00100 01000 11111',
+3:'11111 00010 00100 00010 00001 10001 01110',4:'10001 10001 10001 11111 00001 00001 00001',5:'11111 10000 11110 00001 00001 10001 01110',
+6:'00110 01000 10000 11110 10001 10001 01110',7:'11111 00001 00010 00100 01000 01000 01000',8:'01110 10001 10001 01110 10001 10001 01110',
+9:'01110 10001 10001 01111 00001 00010 01100',
+' ':'000 000 000 000 000 000 000'};
+const square=(ch,x,y)=>'BDEFLPR5'.includes(ch)&&x===0||'7Z'.includes(ch)&&(y===0&&x===4||y===6&&x===0); // corners that stay sharp
+
+// Doubles a grid of dots, rounding the outer corners and filling the inner ones by one step
+function double(g,sharp=()=>false){
+  const at=(x,y)=>g[y]?.[x]||0,out=[];
+  for(let y=0;y<g.length;y++){
+    const up=[],low=[];
+    for(let x=0;x<g[0].length;x++){
+      const e=at(x,y),a=at(x,y-1),b=at(x+1,y),c=at(x-1,y),d=at(x,y+1),keep=sharp(x,y);
+      up.push(!keep&&c===a&&c!==d&&a!==b?a:e,!keep&&a===b&&a!==c&&b!==d?b:e);
+      low.push(!keep&&d===c&&d!==b&&c!==a?c:e,b===d&&b!==a&&d!==c?d:e);
+    }
+    out.push(up,low);
+  }
+  return out;
+}
+const points=ch=>FONT[ch].split(' ').map(r=>[...r].map(Number));
+// Softens a big drawing, so that stair steps turn into even curves and slants
+function soften(b,size){
+  const reach=size*3,k=Array.from({length:reach*2+1},(_,i)=>Math.exp(-((i-reach)**2)/2/size/size)),all=k.reduce((a,v)=>a+v);
+  const pass=m=>m.map(r=>r.map((_,x)=>k.reduce((n,v,i)=>n+v*(r[x+i-reach]||0),0)/all)),turn=m=>m[0].map((_,x)=>m.map(r=>r[x]));
+  return turn(pass(turn(pass(b)))).map(r=>r.map(v=>+(v>=.5)));
+}
+// The large letter drawn 8 times as big, with clean curves, for the tall and wide sizes
+function master(ch,clean){
+  const p=points(ch),on=(x,y)=>p[y]?.[x]||0,g=double(p,(x,y)=>square(ch,x,y)),h=g.length,w=g[0].length,at=(x,y)=>g[y]?.[x]||0;
+  let b=g;for(let k=0;k<3;k++)b=double(b);
+  if(clean)b=soften(b,'MW'.includes(ch)?2:6);
+  const fill=(x,y,n,m)=>{for(let j=y;j<y+m;j++)b[j].fill(1,x,x+n)},solid=(x,y)=>fill(x*8,y*8,8,8);
+  // slanted strokes: a straight band of even thickness through the points that touch only at their corners
+  const slants=(x,y)=>[[-1,-1],[1,-1],[-1,1],[1,1]].filter(([u,v])=>on(x,y)&&on(x+u,y+v)&&!on(x+u,y)&&!on(x,y+v));
+  if(clean&&!'MW'.includes(ch))p.forEach((r,y)=>r.forEach((_,x)=>{for(const [u,v] of slants(x,y)){
+    if(v<0||slants(x,y).length<2&&slants(x+u,y+v).length<2)continue;
+    for(let j=0;j<32;j++)for(let i=0;i<32;i++){const X=u>0?i:31-i;if(Math.abs(X-j)<=8*Math.SQRT2&&X+j>=16&&X+j<=48)b[y*16+j][(u>0?x*16:x*16-16)+i]=1}
+  }}));
+  // where the large letter ends flat, two dots wide, make it flat again
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(const [u,v] of [[1,0],[0,1]]){       // the pair runs along (u,v)
+    if(!at(x,y)||!at(x+u,y+v)||at(x-u,y-v)||at(x+2*u,y+2*v))continue;
+    if([-1,1].some(k=>[-1,0,1,2].every(i=>!at(x+i*u+k*v,y+i*v+k*u)))){solid(x,y);solid(x+u,y+v)}
+  }
+  if('BDEFLPR5'.includes(ch))for(const y of [0,96])if(at(0,y/8))fill(0,y,16,16);      // and keep the sharp corners sharp
+  if('7Z'.includes(ch))fill(64,0,16,16);
+  if(ch==='Z')fill(0,96,16,16);
+  return b;
+}
+// Shares out a length: strokes get the pen's thickness, and the space between them takes the rest
+function share(total,stroke,pen){
+  const n=stroke.length,free=stroke.map((_,i)=>i).filter(i=>!stroke[i]),rest=total-pen*(n-free.length),each=Math.floor(rest/free.length),out=stroke.map(v=>v?pen:each);
+  // spare dots go in from the middle outwards, in matching pairs
+  const left=rest%free.length,order=free.sort((a,b)=>Math.abs(a-(n-1)/2)-Math.abs(b-(n-1)/2));
+  (left%2===0&&free.length%2?order.slice(1):order).slice(0,left).forEach(i=>out[i]++);
+  return out;
+}
+const drawn={};
+function shape(ch,face){                       // one letter as rows of dots
+  if(face===FACES.small)return points(ch);
+  if(face===FACES.large)return double(points(ch),(x,y)=>square(ch,x,y));
+  const key=ch+face.wide+'x'+face.high;if(drawn[key])return drawn[key];
+  const g=points(ch),b=master(ch,face.pen>1),w=g[0].length,{wide,pen,high}=face;
+  let bars=g.map(r=>r.join('').includes('111'));if(w<3||bars.filter(Boolean).length>3)bars=bars.map(()=>false);
+  const cols=w===5?share(wide,[1,0,1,0,1],pen):Array(w).fill(pen),rows=share(high,bars,pen);
+  // where each eighth of a dot looks in the big letter
+  const look=sizes=>sizes.flatMap((n,i)=>Array.from({length:n*8},(_,k)=>i*16+Math.floor((k+.5)*2/n))),X=look(cols),Y=look(rows);
+  const out=Array.from({length:Y.length/8},(_,y)=>Array.from({length:X.length/8},(_,x)=>{let n=0;for(let j=0;j<8;j++)for(let i=0;i<8;i++)n+=b[Y[y*8+j]][X[x*8+i]];return +(n>=32)}));
+  return drawn[key]=mirror(tidy(out,pen),g);
+}
+// If a letter is the same on both sides, or top and bottom, keep it exactly so at every size
+function mirror(b,g){
+  const same=(p,q)=>JSON.stringify(p)===JSON.stringify(q),flip=m=>m.map(r=>[...r].reverse());
+  if(same(g,flip(g)))b=b.map(r=>r.map((v,x)=>r[Math.min(x,r.length-1-x)]));
+  if(same(g,[...g].reverse()))b=b.map((r,y)=>b[Math.min(y,b.length-1-y)]);
+  return b;
+}
+// Takes away single dots that stick out of an edge, and fills single dots missing from one
+function tidy(g,pen){
+  g=g.map((r,y)=>r.map((v,x)=>v||+!!(g[y-1]?.[x]&&g[y+1]?.[x])));       // close the pinholes where strokes cross
+  const h=g.length,w=g[0].length;
+  for(let again=true,n=0;again&&n<4;n++){
+    again=false;
+    const old=g.map(r=>[...r]),at=(x,y)=>old[y]?.[x]||0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){   // (u,v) points into the stroke
+      const e=at(x,y),same=[-1,1].every(k=>at(x+k*v,y+k*u)!==e&&at(x+u+k*v,y+v+k*u)===1);
+      if(pen>1&&(e?!at(x-u,y-v)&&at(x+u,y+v)&&same:at(x+u,y+v)&&same&&!at(x-u,y-v))){g[y][x]=1-e;again=true}
+    }
+  }
+  return g;
+}
+// The dots of one line of text, one list per character, centred from side to side
+function lineDots(text,face,top){
+  const list=[];let x0=0;
+  for(const ch of text){const g=shape(ch,face),s=[];g[0].forEach((_,x)=>g.forEach((r,y)=>r[x]&&s.push([x0+x,top+y])));list.push(s);x0+=g[0].length+face.gap}
+  const left=Math.floor((C-(x0-face.gap))/2);
+  return list.map(s=>s.map(([x,y])=>[x+left,y]));
+}
+// Everything on one screen: its lines, centred both ways, each with its effect
+function layout({size,text,fx}){
+  const lines=text.map((t,i)=>({t:t.trim(),fx:fx[i]})).filter(l=>l.t),n=lines.length;
+  const face=n===1?alone(lines[0].t,size):FACES[size],h=face.high,gap=3,top=Math.floor((R-(n*h+(n-1)*gap))/2);
+  return lines.map((l,i)=>({fx:l.fx,letters:lineDots(l.t,face,top+i*(h+gap))}));
+}
+const dotsOf=show=>[...new Set(show.flatMap(l=>l.letters.flat().map(([x,y])=>y*C+x)))];
+
+// ---------- the list of flips: one list drives the picture and the sound ----------
+const rnd=(a=0,b=1)=>a+(b-a)*Math.random();
+const hump=p=>{for(;;){const x=Math.random();if(Math.random()<(4*x*(1-x))**p)return x}}; // random, but mostly near the middle
+function plan(lit,shows,before){               // lit: dots that are bright now. shows: the screens, in order
+  const flips=[];let t=before;
+  const wipe=on=>{for(const d of on)flips.push([t+1.2*(d%C)/C+rnd(0,.12),d,0]);if(on.length)t+=1.8};
+  wipe(lit);
+  shows.forEach((show,k)=>{
+    if(k){t+=Math.max(1.2,.6+.06*shows[k-1].reduce((n,l)=>n+l.letters.length,0));wipe(dotsOf(shows[k-1]))} // time to read it
+    const all=new Set(dotsOf(show));
+    for(let i=0;i<show.length;i++){
+      const {fx,letters}=show[i],before=show[i-1]?.fx;
+      if(before==='single'&&fx!=='single')t+=.36; // one more beat of quiet after the last single letter
+      else if(before&&fx==='confetti')t+=.3;
+      if(fx==='confetti'){                     // confetti lines that follow each other fall together
+        const group=[show[i]];while(show[i+1]?.fx==='confetti')group.push(show[++i]);
+        for(const d of dotsOf(group))flips.push([t+2.8*hump(.7),d,1]);
+        const spare=[...Array(C*R).keys()].filter(d=>!all.has(d));
+        for(let j=0;j<90;j++){const d=spare.splice(Math.floor(rnd(0,spare.length)),1)[0],a=t+2.2*hump(.5);flips.push([a,d,1],[a+rnd(.2,.5),d,0])}
+        t+=2.9;continue;
+      }
+      const beat=fx==='swift'?.12:.36,spread=fx==='swift'?.1:.24;
+      for(const s of letters){
+        if(!s.length){t+=beat/2;continue}      // a space is half a beat of quiet
+        const xs=s.map(p=>p[0]),a=Math.min(...xs),w=Math.max(1,Math.max(...xs)-a);
+        for(const [x,y] of s)flips.push([t+spread*((x-a)/w*.75+rnd(0,.25)),y*C+x,1]);
+        t+=beat;
+      }
+    }
+  });
+  flips.sort((p,q)=>p[0]-q[0]);
+  return{flips,end:flips.length?flips[flips.length-1][0]+.1:.1};
+}
+
+// ---------- the picture ----------
+// How much of each pixel a dot covers, for every step of its turn
+function shapes(P){
+  const h=Math.SQRT1_2,r=P*.44,Q=5;
+  return Array.from({length:N+1},(_,i)=>{
+    const k=Math.max(.12,Math.abs(Math.cos(Math.PI*i/N))),m=new Float32Array(P*P);
+    for(let y=0;y<P;y++)for(let x=0;x<P;x++){let n=0;
+      for(let j=0;j<Q*Q;j++){const u=x+(j%Q+.5)/Q-P/2,v=y+(Math.floor(j/Q)+.5)/Q-P/2,a=(u+v)*h,b=(v-u)*h/k;if(a*a+b*b<=r*r)n++}
+      m[y*P+x]=n/Q/Q}
+    return m});
+}
+const mix=(c,a)=>BG.map((b,i)=>Math.round(b+(c[i]-b)*a));
+class Board{                                   // draws dots on a canvas
+  constructor(canvas,P){
+    this.P=P;this.top=Math.round(EDGE*P);canvas.width=C*P;canvas.height=R*P+2*this.top;
+    this.g=canvas.getContext('2d');
+    this.tiles=shapes(P).map((m,i)=>{const c=document.createElement('canvas');c.width=c.height=P;const g=c.getContext('2d'),d=g.createImageData(P,P);
+      m.forEach((a,j)=>d.data.set([...mix(i>=N/2?ON:OFF,a),255],j*4));g.putImageData(d,0,0);return c});
+    this.g.fillStyle=`rgb(${BG})`;this.g.fillRect(0,0,canvas.width,canvas.height);
+  }
+  dot(d,v){this.g.drawImage(this.tiles[v],d%C*this.P,this.top+Math.floor(d/C)*this.P)}
+  all(dots){dots.forEach((v,d)=>this.dot(d,v))}
+}
+class Player{                                  // moves the dots to where they are at a given time
+  constructor(flips,dots){this.flips=flips;this.dots=dots;this.i=0}
+  at(now,paint){
+    let k=this.i;
+    for(;k<this.flips.length;k++){
+      const [t,d,on]=this.flips[k];if(t-TURN/2>now)break;
+      const p=Math.min(1,(now-t)/TURN+.5),s=Math.floor(p*N),v=on?s:N-s;
+      if(this.dots[d]!==v){this.dots[d]=v;paint(d,v)}
+      if(p===1&&k===this.i)this.i++;
+    }
+  }
+}
+
+// ---------- the sound: one soft click per flip ----------
+// How far a click may land before or after its flip, in milliseconds. The slider picks one of these.
+const LOOSE=[0,1,2,5,10,20,35,50,75,100,150,200,250];
+const slack=()=>LOOSE[state.loose]/1000;
+const SR=48000,LEN=1056,clicks=(()=>{const b=atob(window.CLICKS),v=new DataView(Uint8Array.from(b,c=>c.charCodeAt(0)).buffer);
+  return Array.from({length:b.length/2/LEN},(_,i)=>Float32Array.from({length:LEN},(_,j)=>v.getInt16((i*LEN+j)*2,true)/32767))})();
+const loudest=clicks.map(s=>s.reduce((k,v,j)=>Math.abs(v)>Math.abs(s[k])?j:k,0));   // each click's peak is what lands on the flip
+const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());
+const level=(a,p)=>{a.sort((x,y)=>x-y);return a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:1};
+function soundtrack(flips,seconds,loose=slack()){
+  const n=Math.ceil(seconds*SR),L=new Float32Array(n),Rt=new Float32Array(n);
+  for(const [t,d] of flips){
+    const c=Math.floor(rnd(0,clicks.length)),s=clicks[c],at=Math.round((t+rnd(-.95,.95)*loose)*SR)-loudest[c],v=Math.exp(gauss()*.5),q=(.3+.4*(d%C)/C)*Math.PI/2,l=v*Math.cos(q),r=v*Math.sin(q);
+    for(let j=Math.max(0,-at);j<LEN&&at+j<n;j++){L[at+j]+=s[j]*l;Rt[at+j]+=s[j]*r}
+  }
+  const w=1200,sum=new Float64Array(n+1),env=new Float32Array(n),some=[],peaks=[];   // hold back the crowded moments a little
+  for(let i=0;i<n;i++)sum[i+1]=sum[i]+(L[i]*L[i]+Rt[i]*Rt[i])/2;
+  for(let i=0;i<n;i++){env[i]=Math.sqrt(Math.max(0,sum[Math.min(n,i+w)]-sum[Math.max(0,i-w)])/(2*w));if(i%40===0&&env[i]>1e-3)some.push(env[i])}
+  const ref=level(some,.5);
+  for(let i=0;i<n;i++){const g=(1+(env[i]/ref)**2)**-.2;L[i]*=g;Rt[i]*=g;const p=Math.max(Math.abs(L[i]),Math.abs(Rt[i]));if(i%7===0&&p>1e-3)peaks.push(p)}
+  const top=level(peaks,.997),soft=x=>Math.tanh(x/top*.9)/Math.tanh(.9)*.56;
+  for(let i=0;i<n;i++){L[i]=soft(L[i]);Rt[i]=soft(Rt[i])}
+  return[L,Rt];
+}
+let ac,volume;
+function wake(){                               // browsers only allow sound after a tap, so this runs inside one
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+  if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return Promise.resolve(false);ac=new A();volume=ac.createGain();volume.gain.value=+state.sound;volume.connect(ac.destination)}
+  return Promise.race([ac.state==='running'?Promise.resolve():ac.resume(),new Promise(r=>setTimeout(r,500))]).then(()=>ac.state==='running',()=>false);
+}
+function source([L,Rt],out){const b=ac.createBuffer(2,L.length,SR);b.getChannelData(0).set(L);b.getChannelData(1).set(Rt);const s=ac.createBufferSource();s.buffer=b;s.connect(out);return s}
+
+// ---------- what the person chose ----------
+const blank=()=>({size:'large',text:['',''],fx:['single','single']});
+const state={sound:true,loose:1,screens:[{...blank(),text:['HELLO','WORLD']}]};
+try{const s=JSON.parse(localStorage.getItem('flip-dot-board'));if(s){
+  state.sound=s.sound!==false;if(LOOSE[s.loose]!==undefined)state.loose=+s.loose;
+  // earlier versions kept one screen with one effect, or up to four lines on a screen
+  const old=s.screens||(SIZES[s.size]&&s.text?.[s.size]?[{size:s.size,text:s.text[s.size],fx:Array(4).fill(s.effect)}]:null),all=[];
+  if(Array.isArray(old))for(const o of old){
+    const size=Object.hasOwn(SIZES,o.size)?o.size:'large',rows=[0,1,2,3].map(i=>({t:clean(String(o.text?.[i]||'')).text.slice(0,SIZES[size].chars),f:Object.hasOwn(EFFECTS,o.fx?.[i])?o.fx[i]:'single'}));
+    const more=rows.slice(LINES).some(l=>l.t),use=more?rows.filter(l=>l.t):rows.slice(0,LINES);
+    for(let i=0;i<use.length;i+=LINES){const b=blank();b.size=size;use.slice(i,i+LINES).forEach((l,j)=>{b.text[j]=l.t;b.fx[j]=l.f});all.push(b)}
+  }
+  if(all.length)state.screens=all.slice(0,3)}}catch{}
+const keep=()=>{try{localStorage.setItem('flip-dot-board',JSON.stringify(state,(k,v)=>k==='left'?undefined:v))}catch{}};
+const note=(k,t)=>$('note-'+k).textContent=t;                      // k: which screen, i: which line, both from 0
+const shows=()=>state.screens.map(layout).filter(s=>s.length),words=()=>state.screens.flatMap(s=>s.text.map(t=>t.trim()).filter(Boolean));
+
+function clean(raw){                           // keep letters, numbers and spaces, and turn accented letters into plain ones
+  let dropped=false;
+  const text=[...raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s/g,' ').toUpperCase()].filter(c=>Object.hasOwn(FONT,c)||!(dropped=true)).join('');
+  return{text:dropped?text.replace(/ +/g,' '):text,dropped};
+}
+function wrap(text,n){                         // break text into lines of n characters, between words where it can
+  const out=[];let cur='';
+  for(let w of text.split(' ').filter(Boolean)){
+    if(cur&&cur.length+1+w.length<=n){cur+=' '+w;continue}
+    if(cur)out.push(cur);
+    while(w.length>n){out.push(w.slice(0,n));w=w.slice(n)}
+    cur=w;
+  }
+  if(cur)out.push(cur);return out;
+}
+
+// ---------- the screens and their text boxes ----------
+function counts(k){
+  const {size,text}=state.screens[k],n=SIZES[size].chars;
+  [...$('lines-'+k).children].forEach((row,i)=>{const u=text[i].length;row.classList.toggle('full',u===n);row.querySelector('.count').textContent=`${u} of ${n}`});
+}
+function draw(){                               // every screen, one below the other
+  const many=state.screens.length;
+  $('screens').replaceChildren(...state.screens.map((s,k)=>{
+    const el=document.createElement('section');el.className='screen';el.setAttribute('aria-label','Screen '+(k+1));
+    el.innerHTML=`<div class="top"><h3>Screen ${k+1}</h3><button type="button" id="clear-${k}" aria-label="Clear screen ${k+1}">Clear</button>${many>1?`<button type="button" id="remove-${k}" aria-label="Remove screen ${k+1}">Remove</button>`:''}</div>
+<fieldset aria-label="Letter size on screen ${k+1}">${Object.entries(SIZES).map(([v,z])=>`<label class="pick"><input type="radio" name="size-${k}" id="size-${k}-${v}" value="${v}"${v===s.size?' checked':''}><b>${v==='large'?'Large Letters':'Small Letters'}</b>${z.chars} characters per line</label>`).join('')}</fieldset>
+<div id="lines-${k}"></div><p class="note" id="note-${k}" role="status"></p>`;
+    el.querySelectorAll('[type=radio]').forEach(b=>b.onchange=()=>resize(k,b.value));
+    el.querySelector(`#clear-${k}`).onclick=()=>{s.text.fill('');s.left=null;note(k,'');boxes(k);keep();$(`line-${k}-0`).focus()};
+    if(many>1)el.querySelector(`#remove-${k}`).onclick=()=>{state.screens.splice(k,1);draw();keep();$('add').focus()};
+    return el}));
+  $('add').hidden=many===3;
+  state.screens.forEach((_,k)=>boxes(k));
+}
+function boxes(k){
+  const s=state.screens[k],{chars:n}=SIZES[s.size],many=LINES;
+  $('lines-'+k).replaceChildren(...Array.from({length:many},(_,i)=>{
+    const row=document.createElement('div'),last=i===many-1&&k===state.screens.length-1;row.className='row';
+    row.innerHTML=`<div class="slots" style="--n:${n}"><input id="line-${k}-${i}" aria-label="Screen ${k+1}, line ${i+1}, up to ${n} characters" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="${last?'done':'next'}"></div><span class="count"></span><select id="effect-${k}-${i}" aria-label="Effect for screen ${k+1}, line ${i+1}">${Object.entries(EFFECTS).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select>`;
+    const box=row.querySelector('input'),pick=row.querySelector('select');box.value=s.text[i];pick.value=s.fx[i];
+    pick.onchange=()=>{s.fx[i]=pick.value;keep()};
+    box.oninput=e=>{if(!e.isComposing)typed(k,i,box)};box.addEventListener('compositionend',()=>typed(k,i,box));
+    box.onkeydown=e=>{
+      if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const next=$(`line-${k}-${i+1}`)||$(`line-${k+1}-0`);next?next.focus():(box.blur(),play())}
+      if(e.key==='Backspace'&&!box.value&&i){e.preventDefault();const p=$(`line-${k}-${i-1}`);p.focus();p.setSelectionRange(p.value.length,p.value.length)}
+    };
+    return row}));
+  counts(k);
+}
+function typed(k,i,box){
+  const s=state.screens[k],{chars:n}=SIZES[s.size],many=LINES,all=s.text,{text,dropped}=clean(box.value),caret=clean(box.value.slice(0,box.selectionStart)).text.length;
+  let put=text,go=null,say=dropped?'The board takes letters and numbers only.':'';
+  if(text.length>n){
+    const parts=text.length===n+1&&text.endsWith(' ')?[text.slice(0,n),'']:wrap(text,n),free=all.slice(i+1,many).findIndex(t=>t),room=free<0?many-i-1:free;
+    if(parts.length-1<=room){                  // the words that don't fit move down to the empty lines below, with the same effect
+      put=parts[0];parts.slice(1).forEach((p,j)=>{const m=i+1+j;all[m]=p;$(`line-${k}-${m}`).value=p;s.fx[m]=$(`effect-${k}-${m}`).value=s.fx[i]});
+      if(caret>put.length)go=i+parts.length-1;
+    }else{put=text.slice(0,n);say+=`${say&&' '}Line ${i+1} is full. It holds ${n} characters.`}
+  }
+  all[i]=put;
+  if(box.value!==put){box.value=put;const c=Math.min(caret,put.length);if(document.activeElement===box)box.setSelectionRange(c,c)}
+  if(go!==null){const b=$(`line-${k}-${go}`);b.focus();b.setSelectionRange(b.value.length,b.value.length)}
+  note(k,say);counts(k);keep();
+}
+function resize(k,size){
+  const s=state.screens[k],was={size:s.size,text:[...s.text]},{chars}=SIZES[size],many=LINES,used=s.text.filter(t=>t.trim());note(k,'');
+  if(s.left?.size===size&&s.left.cut===s.text.join())s.text=s.left.text,s.left=null;   // nothing changed since the text was cut, so bring it all back
+  else{
+    // keep the same lines if each still fits, otherwise break the message again
+    const same=used.length<=many&&used.every(t=>t.length<=chars),next=same?s.text:wrap(used.join(' '),chars);
+    s.text=blank().text.map((_,i)=>next[i]||'');
+    if(next.length>many&&!same){s.left={...was,cut:s.text.join()};note(k,'That message is too long for Large Letters, so the end is left off. Switch back to Small Letters to see all of it.')}
+  }
+  s.size=size;boxes(k);keep();
+}
+
+// ---------- playing it live ----------
+const canvas=$('board');let view,dots=new Uint8Array(C*R),run=0,playing=null;
+const say=()=>canvas.setAttribute('aria-label','Message board showing: '+(words().join(', ')||'nothing'));
+function fit(){const P=Math.max(3,Math.round(canvas.clientWidth*(window.devicePixelRatio||1)/C));if(view?.P!==P){view=new Board(canvas,P);view.all(dots)}}
+async function play(){
+  const me=++run;try{playing?.stop()}catch{}playing=null;
+  dots.forEach((v,d)=>{const s=v>=N/2?N:0;if(s!==v){dots[d]=s;view.dot(d,s)}});
+  const box=canvas.getBoundingClientRect();if(box.top<0||box.bottom>innerHeight)canvas.scrollIntoView({block:'start',behavior:'instant'});
+  const lit=[...dots.keys()].filter(d=>dots[d]),p=plan(lit,shows(),.05+slack()),late=slack(),heard=await wake();
+  if(me!==run)return;
+  say();
+  let clock;
+  if(heard){
+    playing=source(soundtrack(p.flips,p.end+.1+late,late),volume);
+    const t0=ac.currentTime+.06;playing.start(t0);
+    clock=()=>ac.currentTime-t0-(ac.outputLatency||ac.baseLatency||0);   // the picture follows the sound, not the other way round
+  }else{const t0=performance.now();clock=()=>(performance.now()-t0)/1000}
+  const mover=new Player(p.flips,dots);
+  const frame=()=>{if(me!==run)return;const now=clock();mover.at(now,(d,v)=>view.dot(d,v));if(now<p.end)requestAnimationFrame(frame)};
+  requestAnimationFrame(frame);
+}
+
+// ---------- exports ----------
+const W=C*16,H=R*16+24,pause=()=>new Promise(r=>setTimeout(r));
+// Starts on the last screen, wipes it, plays every screen and holds on the last, so that it loops cleanly
+function film(){const all=shows(),lit=dotsOf(all[all.length-1]),p=plan(lit,all,.8),d=new Uint8Array(C*R);
+  lit.forEach(i=>d[i]=N);return{...p,dots:d,total:p.end+3}}
+
+// GIF writer: 64 colours, and after the first frame only the dots that moved
+async function makeGif(f,tick){
+  const P=16,tiles=shapes(P).map((m,i)=>Uint8Array.from(m,a=>{const n=Math.round(a*31);return n?(i>=N/2?0:31)+n:0})),CLEAR=63;
+  let out=new Uint8Array(1<<20),o=0;
+  const byte=b=>{if(o===out.length){const n=new Uint8Array(o*2);n.set(out);out=n}out[o++]=b},put=(...a)=>a.forEach(byte),two=n=>put(n&255,n>>8);
+  put(...[...'GIF89a'].map(c=>c.charCodeAt(0)));two(W);two(H);put(0xF5,0,0);
+  for(let i=0;i<64;i++)put(...(i===0||i===CLEAR?BG:i<32?mix(ON,i/31):mix(OFF,(i-31)/31)));
+  put(0x21,0xFF,11,...[...'NETSCAPE2.0'].map(c=>c.charCodeAt(0)),3,1,0,0,0);
+  const seen=new Uint32Array(4096*64);let gen=0;
+  function squeeze(px){                        // LZW, the compression that GIF uses
+    put(6);let size=7,next=66,acc=0,bits=0,blk=o;byte(0);
+    const emit=c=>{acc|=c<<bits;bits+=size;while(bits>=8){byte(acc&255);acc>>>=8;bits-=8;if(o-blk===256){out[blk]=255;blk=o;byte(0)}}};
+    const reset=()=>{gen++;size=7;next=66};
+    emit(64);reset();let cur=px[0];
+    for(let i=1;i<px.length;i++){
+      const k=cur*64+px[i],s=seen[k];
+      if(s>>>12===gen){cur=s&4095;continue}
+      emit(cur);
+      if(next<4096){if(next===1<<size)size++;seen[k]=gen<<12|next++}else{emit(64);reset()}
+      cur=px[i];
+    }
+    emit(cur);if(next===1<<size&&size<12)size++;emit(65);if(bits)byte(acc&255);
+    out[blk]=o-blk-1;if(out[blk])byte(0);
+  }
+  const frames=Math.ceil(f.total*25),mover=new Player(f.flips,f.dots);let delayAt=0,wait=0;
+  for(let n=0;n<frames;n++){
+    const moved=new Map();
+    if(n===0)f.dots.forEach((v,d)=>moved.set(d,v));
+    mover.at(n/25,(d,v)=>moved.set(d,v));
+    if(!moved.size){wait+=4;continue}
+    if(delayAt){out[delayAt]=wait&255;out[delayAt+1]=wait>>8}
+    let x0=C,x1=0,y0=R,y1=0;for(const d of moved.keys()){const x=d%C,y=(d-x)/C;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+    let w=(x1-x0+1)*P,h=(y1-y0+1)*P,l=x0*P,t=y0*P+12,ox=0,oy=0;
+    if(n===0){h=H;t=0;oy=12}
+    const px=new Uint8Array(w*h).fill(n?CLEAR:0);
+    for(const [d,v] of moved){const x=(d%C-x0)*P+ox,y=(Math.floor(d/C)-y0)*P+oy,m=tiles[v];for(let r=0;r<P;r++)px.set(m.subarray(r*P,r*P+P),(y+r)*w+x)}
+    put(0x21,0xF9,4,n?5:4);delayAt=o;two(0);put(CLEAR,0);wait=4;
+    put(0x2C);two(l);two(t);two(w);two(h);put(0);squeeze(px);
+    if(n%6===0){tick(n/frames);await pause()}
+  }
+  out[delayAt]=wait&255;out[delayAt+1]=wait>>8;byte(0x3B);
+  return new Blob([out.slice(0,o)],{type:'image/gif'});
+}
+
+// Video: the quick way where the browser has video tools, otherwise by recording the board as it plays
+async function videoSettings(){
+  if(!window.VideoEncoder||!window.AudioEncoder||!window.Mp4Muxer)return null;
+  const audio={codec:'mp4a.40.2',sampleRate:SR,numberOfChannels:2,bitrate:192000};
+  try{if(!(await AudioEncoder.isConfigSupported(audio)).supported)return null}catch{return null}
+  for(const codec of ['avc1.640020','avc1.4d0020','avc1.42e020','avc1.42e028'])for(const fps of [60,30]){
+    const video={codec,width:W,height:H,bitrate:5e6,framerate:fps,avc:{format:'avc'}};
+    try{if((await VideoEncoder.isConfigSupported(video)).supported)return{audio,video,fps}}catch{}
+  }
+  return null;
+}
+async function quickVideo(f,{audio,video,fps},tick){
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',video:{codec:'avc',width:W,height:H,frameRate:fps},audio:{codec:'aac',sampleRate:SR,numberOfChannels:2}});
+  let bad;const error=e=>bad=e,ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error}),ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error});
+  try{
+    ve.configure(video);ae.configure(audio);
+    const c=document.createElement('canvas'),b=new Board(c,16),mover=new Player(f.flips,f.dots),frames=Math.ceil(f.total*fps);b.all(f.dots);
+    for(let n=0;n<frames;n++){
+      mover.at(n/fps,(d,v)=>b.dot(d,v));
+      const v=new VideoFrame(c,{timestamp:Math.round(n*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(v,{keyFrame:n%(fps*2)===0});v.close();
+      if(n%10===0){tick(n/frames*.95);await pause()}
+      while(ve.encodeQueueSize>10&&!bad)await pause();
+      if(bad)throw bad;
+    }
+    const [L,Rt]=soundtrack(f.flips,f.total),step=4800;
+    for(let i=0;i<L.length;i+=step){const n=Math.min(step,L.length-i),data=new Float32Array(n*2);data.set(L.subarray(i,i+n));data.set(Rt.subarray(i,i+n),n);
+      const a=new AudioData({format:'f32-planar',sampleRate:SR,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i*1e6/SR),data});ae.encode(a);a.close()}
+    await ve.flush();await ae.flush();if(bad)throw bad;
+    muxer.finalize();return new Blob([muxer.target.buffer],{type:'video/mp4'});
+  }finally{for(const e of [ve,ae])if(e.state!=='closed')e.close()}
+}
+async function recordVideo(f,tick){
+  const c=document.createElement('canvas');
+  if(!window.MediaRecorder||!c.captureStream||!await wake())throw Error('no recorder');
+  const type=['video/mp4;codecs=avc1.4d0020,mp4a.40.2','video/mp4;codecs=avc1.4d0020,opus','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  if(!type)throw Error('no recorder');
+  const b=new Board(c,16),mover=new Player(f.flips,f.dots),out=ac.createMediaStreamDestination();b.all(f.dots);
+  const s=source(soundtrack(f.flips,f.total),out),stream=new MediaStream([...c.captureStream(60).getVideoTracks(),...out.stream.getAudioTracks()]);
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:5e6,audioBitsPerSecond:192000}),parts=[];
+  rec.ondataavailable=e=>e.data.size&&parts.push(e.data);
+  const ended=new Promise((ok,no)=>{rec.onstop=ok;rec.onerror=e=>no(e.error||Error('recording stopped'))});
+  rec.start();const t0=ac.currentTime+.1;s.start(t0);
+  await new Promise(done=>{const frame=()=>{const now=ac.currentTime-t0;mover.at(now,(d,v)=>b.dot(d,v));if(!(b.beat=!b.beat))b.dot(0,f.dots[0]);tick(now/f.total);now<f.total&&rec.state==='recording'?requestAnimationFrame(frame):done()};frame()});
+  if(rec.state!=='inactive')rec.stop();await ended;stream.getTracks().forEach(t=>t.stop());
+  return new Blob(parts,{type:type.split(';')[0]});
+}
+// On claude.ai a page may only save files through its viewer, and not for every visitor. Anywhere else an ordinary download works.
+let file,saver=null,url;const hosted=!!window.claude?.use;
+if(hosted)window.claude.use('downloads').then(d=>{saver=d;ways()},()=>{});
+const ways=()=>{const can=!hosted||!!saver;$('save').hidden=!file||!can;$('hold').hidden=!file||can};
+function preview(){
+  if(url)URL.revokeObjectURL(url);url=null;$('preview').replaceChildren();if(!file)return;
+  url=URL.createObjectURL(file.blob);const gif=file.blob.type==='image/gif',el=document.createElement(gif?'img':'video');
+  if(gif)el.alt='Your message board, playing in a loop';else{el.controls=true;el.playsInline=true}
+  el.src=url;$('preview').append(el);
+}
+async function make(kind){
+  if(!words().length){note(0,'Type a message first.');$('line-0-0').focus();return}
+  const awake=kind==='video'?wake():null,f=film(),name=words().join(' ').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'')||'message';
+  $('make-gif').disabled=$('make-video').disabled=true;$('done').hidden=true;$('working').hidden=false;$('bar').value=0;
+  const tick=v=>$('bar').value=Math.max(0,Math.min(1,v)),stage=t=>$('stage').textContent=t;
+  try{
+    let blob;
+    if(kind==='gif'){stage('Drawing the GIF');await pause();blob=await makeGif(f,tick)}
+    else{
+      await awake;const how=await videoSettings(),fresh=()=>({...f,dots:f.dots.slice()});
+      if(how){stage('Drawing the video');blob=await quickVideo(fresh(),how,tick).catch(e=>{console.warn('Quick video failed, recording instead',e);return null})}
+      if(!blob){stage(`Recording the video. This takes ${Math.ceil(f.total)} seconds, so keep this page open.`);blob=await recordVideo(fresh(),tick)}
+    }
+    const ext=blob.type==='image/gif'?'gif':blob.type.split('/')[1];
+    file={blob,filename:`${name}.${ext}`};
+    $('made').textContent=`Ready: ${file.filename}, ${(blob.size/1e6).toFixed(1)} MB, ${Math.round(f.total)} seconds.`;$('done').hidden=false;
+  }catch(e){console.error(e);$('made').textContent=kind==='gif'?"The GIF couldn't be made in this browser.":"This browser can't make videos. The GIF should still work.";file=null;$('done').hidden=false}
+  preview();ways();$('working').hidden=true;$('make-gif').disabled=$('make-video').disabled=false;
+}
+async function save(){
+  try{
+    if(saver){await saver.save({filename:file.filename,data:file.blob});return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(file.blob);a.download=file.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }catch(e){console.warn(e);$('made').textContent=`${file.filename} wasn't saved. Press the button to try again.`}
+}
+
+// ---------- start ----------
+const soundLabel=()=>{$('sound').textContent=state.sound?'Sound Is On':'Sound Is Off';$('sound').setAttribute('aria-pressed',state.sound)};
+$('sound').onclick=()=>{state.sound=!state.sound;if(volume)volume.gain.value=+state.sound;soundLabel();keep()};
+$('add').onclick=()=>{if(state.screens.length<3){state.screens.push(blank());draw();keep();$(`line-${state.screens.length-1}-0`).focus()}};
+const looseLabel=()=>{const ms=LOOSE[state.loose],t=ms?`Each click lands up to ${ms} ms before or after its dot flips.`:'Each click lands exactly as its dot flips.';
+  $('loose').value=state.loose;$('loose').setAttribute('aria-valuetext',ms?`${ms} milliseconds either side`:'exactly in step');$('loose-text').textContent=t;document.querySelector('.spread').style.setProperty('--w',state.loose/12*100+'%')};
+$('loose').oninput=e=>{state.loose=+e.target.value;looseLabel();keep()};
+$('play').onclick=play;
+$('make-gif').onclick=()=>make('gif');$('make-video').onclick=()=>make('video');$('save').onclick=save;
+soundLabel();looseLabel();draw();say();
+dotsOf(layout(state.screens[0])).forEach(d=>dots[d]=N);        // the board opens on the finished first screen
+fit();const watch=new ResizeObserver(fit);watch.observe(canvas);
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Flip-Dot Message Board
 
-Make your own message board, like the clicking ones in old train stations. Type a message, choose how it appears, and watch the dots flip into place with a click for every dot.
+Make your own message board, like the clicking ones in old train stations. Compose your message and watch the dots flip and the letters click into place.
 
 ![A flip-dot board that spells Flip Dots, then Hello](demo.gif)
 
@@ -11,7 +11,7 @@ Make your own message board, like the clicking ones in old train stations. Type 
 - **Set the click timing.** Clicks can land exactly on each flip or up to 250 milliseconds either side.
 - **Share it.** Save a silent looping GIF or a video with sound.
 
-This first version takes letters, numbers and spaces.
+This first version uses letters, numbers and spaces.
 
 ## How to use it
 
@@ -21,7 +21,7 @@ Download the files, keep them together in one folder, and open `index.html` in a
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The whole page: the board, the letters, the effects and the exports |
+| `index.html` | An html page that allows you to test and preview your animated message as you compose and design. |
 | `clicks.js` | The click sounds |
 | `mp4-muxer.js` | A library that puts the picture and sound together into a video |
 | `demo.gif` | The moving picture above, made with the page itself |

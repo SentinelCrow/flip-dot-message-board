@@ -301,7 +301,8 @@ function source([L,Rt],out){const b=ac.createBuffer(2,L.length,SR);b.getChannelD
 
 // ---------- what the person chose ----------
 const blank=()=>({size:'large',text:['',''],fx:['single','single']});
-const state={sound:true,loose:1,screens:[{...blank(),text:['HELLO','WORLD']}]};
+// The message a new visitor finds. Anyone who has typed their own gets that back instead.
+const state={sound:true,loose:1,screens:[{...blank(),text:['WILBUR','THE'],fx:['single','swift']},{...blank(),text:['PIG',''],fx:['confetti','single']}]};
 try{const s=JSON.parse(localStorage.getItem('flip-dot-board'));if(s){
   state.sound=s.sound!==false;if(LOOSE[s.loose]!==undefined)state.loose=+s.loose;
   // earlier versions kept one screen with one effect, or up to four lines on a screen
